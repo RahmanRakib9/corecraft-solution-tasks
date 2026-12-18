@@ -35,10 +35,10 @@ export async function createEvent(input: z.infer<typeof eventCreateSchema>, orga
   });
 }
 
-export async function updateEvent(id: string, input: z.infer<typeof eventUpdateSchema>, userId: string, role: string) {
+export async function updateEvent(id: string, input: z.infer<typeof eventUpdateSchema>, userId: string) {
   const event = await Event.findById(id);
   if (!event) throw new AppError(404, "Event not found", "NOT_FOUND");
-  if (role !== "ADMIN" && event.organizerId.toString() !== userId) throw new AppError(403, "You cannot manage this event", "FORBIDDEN");
+  if (event.organizerId.toString() !== userId) throw new AppError(403, "You cannot manage this event", "FORBIDDEN");
   if (input.ticketTypes) {
     const totalCapacity = input.totalCapacity ?? event.totalCapacity;
     validateInventory({ totalCapacity, ticketTypes: input.ticketTypes });

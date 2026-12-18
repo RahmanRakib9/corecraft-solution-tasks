@@ -11,7 +11,7 @@ const bookingSchema = new mongoose.Schema({
   discountAmount: { type: Number, required: true, min: 0, default: 0 },
   totalAmount: { type: Number, required: true, min: 0 },
   promoCodeId: { type: mongoose.Schema.Types.ObjectId, ref: "PromoCode" },
-  status: { type: String, enum: ["PENDING", "CONFIRMED", "EXPIRED", "CANCELLED", "REFUND_REQUESTED", "REFUND_PROCESSED", "REFUNDED"], default: "PENDING", index: true },
+  status: { type: String, enum: ["PENDING", "CONFIRMED", "EXPIRED", "REFUND_REQUESTED", "REFUNDED"], default: "PENDING", index: true },
   expiresAt: { type: Date, required: true },
   paidAt: Date,
   refundedAt: Date

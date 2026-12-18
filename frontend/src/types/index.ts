@@ -4,6 +4,6 @@ export type Booking = { _id: string; bookingReference: string; ticketType: "VIP"
 export type Report = {
   totalConfirmedBookings: number; totalTicketsSold: number; vipTicketsSold: number; regularTicketsSold: number;
   grossTicketSubtotal: number; totalDiscounts: number; totalCollectedPayments: number;
-  platformFees: number; organizerNetEarnings: number; totalRefunds: number; netEarningsAfterRefunds: number;
+  platformFees: number; totalRefunds: number; netEarningsAfterRefunds: number;
   bookings: Array<{ _id: string; bookingReference: string; ticketType: "VIP" | "REGULAR"; quantity: number; subtotal: number; discountAmount: number; totalAmount: number; status: string; createdAt: string }>;
 };

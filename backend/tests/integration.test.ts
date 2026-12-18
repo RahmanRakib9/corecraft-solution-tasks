@@ -3,7 +3,6 @@ import request from "supertest";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { app } from "../src/app";
-import { connectDatabase } from "../src/config/database";
 import { User } from "../src/models/User";
 import { Event } from "../src/models/Event";
 import { Booking } from "../src/models/Booking";
@@ -11,9 +10,10 @@ import { Refund } from "../src/models/Refund";
 import { PromoCode } from "../src/models/PromoCode";
 import { expirePendingBookings } from "../src/modules/bookings/booking.service";
 import { organizerEventReport } from "../src/modules/reports/report.service";
+import { connectTestDatabase } from "./testDatabase";
 
 beforeAll(async () => {
-  await connectDatabase();
+  await connectTestDatabase();
   await Promise.all([User.deleteMany({}), Event.deleteMany({}), Booking.deleteMany({}), Refund.deleteMany({}), PromoCode.deleteMany({})]);
 });
 afterAll(async () => { await mongoose.disconnect(); });
@@ -70,6 +70,9 @@ describe("refund, promo, expiration, and revenue workflows", () => {
 
     const payResponse = await request(app).post(`/api/bookings/${bookingId}/pay`).set("Authorization", `Bearer ${customerToken}`);
     expect(payResponse.status).toBe(200);
+    const paidReport = await organizerEventReport(event._id.toString(), organizer._id.toString());
+    expect(paidReport.platformFees).toBe(90);
+    expect(paidReport.netEarningsAfterRefunds).toBe(810);
 
     const refundResponse = await request(app).post(`/api/bookings/${bookingId}/refunds`)
       .set("Authorization", `Bearer ${customerToken}`).send({ reason: "I cannot attend this event" });
@@ -106,12 +109,12 @@ describe("refund, promo, expiration, and revenue workflows", () => {
     const promoAfterRefund = await PromoCode.findById(promo._id);
     expect(promoAfterRefund?.usedCount).toBe(1);
 
-    const report = await organizerEventReport(event._id.toString(), organizer._id.toString(), "ORGANIZER");
+    const report = await organizerEventReport(event._id.toString(), organizer._id.toString());
     expect(report.totalConfirmedBookings).toBe(0);
     expect(report.totalCollectedPayments).toBe(0);
     expect(report.platformFees).toBe(0);
     expect(report.totalRefunds).toBe(900);
-    expect(report.netEarningsAfterRefunds).toBe(-810);
+    expect(report.netEarningsAfterRefunds).toBe(0);
   }, 60_000);
 
   it("restores promo usage only for unpaid expiration", async () => {

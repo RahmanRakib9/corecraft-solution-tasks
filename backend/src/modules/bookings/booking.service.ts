@@ -113,10 +113,10 @@ async function expireBooking(bookingId: string) {
   }
 }
 
-export async function getBooking(id: string, customerId: string, role: string) {
+export async function getBooking(id: string, customerId: string) {
   const booking = await Booking.findById(id);
   if (!booking) throw new AppError(404, "Booking not found", "NOT_FOUND");
-  if (role !== "ADMIN" && booking.customerId.toString() !== customerId) throw new AppError(403, "Forbidden", "FORBIDDEN");
+  if (booking.customerId.toString() !== customerId) throw new AppError(403, "Forbidden", "FORBIDDEN");
   if (booking.status === "PENDING" && booking.expiresAt <= new Date()) await expireBooking(id);
   return Booking.findById(id);
 }

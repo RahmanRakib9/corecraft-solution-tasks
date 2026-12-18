@@ -9,7 +9,7 @@ if (!process.env.MONGODB_URI) dotenv.config({ path: rootEnvPath });
 
 const isProduction = process.env.NODE_ENV === "production";
 const missingProductionSettings = isProduction
-  ? ["MONGODB_URI", "JWT_SECRET"].filter(name => !process.env[name])
+  ? ["MONGODB_URI", "JWT_SECRET", "CRON_SECRET"].filter(name => !process.env[name])
   : [];
 
 export const env = {

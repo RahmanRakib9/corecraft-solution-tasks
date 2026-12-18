@@ -9,7 +9,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   return <div><nav className="border-b bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3"><Link to="/" className="text-xl font-bold text-blue-700">CoreCraft Tickets</Link>  <div className="flex gap-4 items-center"><Link to="/">Events</Link>{user?.role === "CUSTOMER" && <Link to="/bookings">My bookings</Link>} {user?.role === "ORGANIZER" && <Link to="/organizer">Organizer</Link>} {user ? <button className="btn" onClick={logout}>Logout</button> : <Link className="btn" to="/login">Login</Link>}</div></div></nav><main className="mx-auto max-w-6xl px-4 py-8">{children}</main></div>;
 }
-function Protected({ roles, children }: { roles: Array<"CUSTOMER" | "ORGANIZER" | "ADMIN">; children: React.ReactNode }) {
+function Protected({ roles, children }: { roles: Array<"CUSTOMER" | "ORGANIZER">; children: React.ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) return <p>Loading...</p>;
   if (!user) return <Navigate to="/login" replace />;

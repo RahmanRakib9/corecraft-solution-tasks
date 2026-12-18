@@ -4,7 +4,7 @@ const userSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: { type: String, required: true, select: false },
-  role: { type: String, enum: ["CUSTOMER", "ORGANIZER", "ADMIN"], default: "CUSTOMER", required: true }
+  role: { type: String, enum: ["CUSTOMER", "ORGANIZER"], default: "CUSTOMER", required: true }
 }, { timestamps: true });
 
 export type UserDocument = InferSchemaType<typeof userSchema> & { _id: mongoose.Types.ObjectId };

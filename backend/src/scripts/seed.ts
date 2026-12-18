@@ -4,13 +4,14 @@ import { connectDatabase } from "../config/database";
 import { User } from "../models/User";
 import { Event } from "../models/Event";
 import { PromoCode } from "../models/PromoCode";
+import { Booking } from "../models/Booking";
+import { Refund } from "../models/Refund";
 
 async function seed() {
   await connectDatabase();
-  await Promise.all([User.deleteMany({}), Event.deleteMany({}), PromoCode.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Event.deleteMany({}), PromoCode.deleteMany({}), Booking.deleteMany({}), Refund.deleteMany({})]);
   const password = await bcrypt.hash("Password123!", 12);
-  const [admin, organizer, customer1, customer2] = await User.create([
-    { name: "Admin User", email: "admin@corecraft.test", password, role: "ADMIN" },
+  const [organizer, customer1, customer2] = await User.create([
     { name: "Demo Organizer", email: "organizer@corecraft.test", password, role: "ORGANIZER" },
     { name: "Ayesha Rahman", email: "customer1@corecraft.test", password, role: "CUSTOMER" },
     { name: "Tanvir Hasan", email: "customer2@corecraft.test", password, role: "CUSTOMER" }
@@ -35,7 +36,6 @@ async function seed() {
     ]);
   }
   console.log("Seed complete");
-  console.log("admin@corecraft.test / Password123!");
   console.log("organizer@corecraft.test / Password123!");
   console.log("customer1@corecraft.test / Password123!");
   await mongoose.disconnect();

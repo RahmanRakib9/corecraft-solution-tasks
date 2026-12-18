@@ -19,7 +19,7 @@ const promoUpdateSchema = promoSchema.partial();
 async function ownsEvent(eventId: string, req: AuthRequest) {
   const event = await Event.findById(eventId);
   if (!event) throw new AppError(404, "Event not found", "NOT_FOUND");
-  if (req.user!.role !== "ADMIN" && event.organizerId.toString() !== req.user!.id) throw new AppError(403, "Forbidden", "FORBIDDEN");
+  if (event.organizerId.toString() !== req.user!.id) throw new AppError(403, "Forbidden", "FORBIDDEN");
   return event;
 }
 export async function createPromo(req: AuthRequest, res: Response) {

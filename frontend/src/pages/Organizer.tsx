@@ -85,7 +85,6 @@ export default function Organizer() {
               ["Discounts", currency(report.totalDiscounts)],
               ["Customer payments", currency(report.totalCollectedPayments)],
               ["Platform fee (10%)", currency(report.platformFees)],
-              ["Organizer earnings", currency(report.organizerNetEarnings)],
               ["Refunds", currency(report.totalRefunds)],
               ["Net after refunds", currency(report.netEarningsAfterRefunds)]
             ].map(([label, value]) => <div key={String(label)} className="card"><p className="text-sm text-slate-500">{label}</p><p className="font-bold">{value}</p></div>)}

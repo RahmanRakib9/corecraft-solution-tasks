@@ -44,7 +44,7 @@ export async function requestRefund(bookingId: string, customerId: string, reaso
   }
 }
 
-export async function processRefund(refundId: string, action: "APPROVE" | "REJECT" | "PROCESS", userId: string, role: string) {
+export async function processRefund(refundId: string, action: "APPROVE" | "REJECT" | "PROCESS", userId: string) {
   const session = await mongoose.startSession();
   try {
     let refund;
@@ -53,7 +53,7 @@ export async function processRefund(refundId: string, action: "APPROVE" | "REJEC
       if (!refund) throw new AppError(404, "Refund not found", "NOT_FOUND");
       const event = await Event.findById(refund.eventId).session(session);
       if (!event) throw new AppError(404, "Event not found", "NOT_FOUND");
-      if (role !== "ADMIN" && event.organizerId.toString() !== userId) throw new AppError(403, "Forbidden", "FORBIDDEN");
+      if (event.organizerId.toString() !== userId) throw new AppError(403, "Forbidden", "FORBIDDEN");
 
       if (action === "APPROVE") {
         if (refund.status !== "PENDING") throw new AppError(409, "Refund is not pending", "REFUND_STATE_CONFLICT");

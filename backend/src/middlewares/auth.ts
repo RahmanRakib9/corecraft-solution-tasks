@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { env } from "../config/env";
 import { AppError } from "../utils/errors";
 
-export type Role = "CUSTOMER" | "ORGANIZER" | "ADMIN";
+export type Role = "CUSTOMER" | "ORGANIZER";
 export interface AuthRequest extends Request { user?: { id: string; role: Role } }
 
 export function authenticate(req: AuthRequest, _res: Response, next: NextFunction): void {

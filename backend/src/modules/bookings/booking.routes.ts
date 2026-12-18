@@ -5,6 +5,6 @@ import { createBookingController, myBookingsController, getBookingController, pa
 export const bookingRoutes = Router();
 bookingRoutes.use(authenticate);
 bookingRoutes.post("/", authorize("CUSTOMER"), createBookingController);
-bookingRoutes.get("/my", authorize("CUSTOMER", "ADMIN"), myBookingsController);
+bookingRoutes.get("/my", authorize("CUSTOMER"), myBookingsController);
 bookingRoutes.get("/:id", getBookingController);
 bookingRoutes.post("/:id/pay", authorize("CUSTOMER"), payBookingController);

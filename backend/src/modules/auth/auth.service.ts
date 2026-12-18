@@ -13,7 +13,7 @@ export const registerSchema = z.object({
 });
 export const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
 
-function publicUser(user: { _id: unknown; name: string; email: string; role: "CUSTOMER" | "ORGANIZER" | "ADMIN"; createdAt?: unknown } | null) {
+function publicUser(user: { _id: unknown; name: string; email: string; role: "CUSTOMER" | "ORGANIZER"; createdAt?: unknown } | null) {
   if (!user) return null;
   return { id: user._id, name: user.name, email: user.email, role: user.role, createdAt: user.createdAt };
 }
@@ -40,6 +40,6 @@ export async function me(id: string) {
   return publicUser(user);
 }
 
-function sign(id: string, role: "CUSTOMER" | "ORGANIZER" | "ADMIN") {
+function sign(id: string, role: "CUSTOMER" | "ORGANIZER") {
   return jwt.sign({ id, role }, env.jwtSecret, { expiresIn: "7d" });
 }

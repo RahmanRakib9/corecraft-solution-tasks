@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { api } from "../services/api";
 
-type User = { id: string; name: string; email: string; role: "CUSTOMER" | "ORGANIZER" | "ADMIN" };
+type User = { id: string; name: string; email: string; role: "CUSTOMER" | "ORGANIZER" };
 type AuthContextType = { user: User | null; loading: boolean; login: (email: string, password: string) => Promise<void>; register: (name: string, email: string, password: string, role: "CUSTOMER" | "ORGANIZER") => Promise<void>; logout: () => void };
 const AuthContext = createContext<AuthContextType | null>(null);
 

@@ -3,12 +3,12 @@ import request from "supertest";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { app } from "../src/app";
-import { connectDatabase } from "../src/config/database";
 import { User } from "../src/models/User";
 import { Event } from "../src/models/Event";
 import { Booking } from "../src/models/Booking";
 import { Refund } from "../src/models/Refund";
 import { PromoCode } from "../src/models/PromoCode";
+import { connectTestDatabase } from "./testDatabase";
 
 async function createCustomers(count: number) {
   const password = await bcrypt.hash("Password123!", 12);
@@ -24,7 +24,7 @@ async function tokens(users: Array<{ email: string }>) {
   }));
 }
 
-beforeAll(async () => { await connectDatabase(); }, 60_000);
+beforeAll(async () => { await connectTestDatabase(); }, 60_000);
 afterAll(async () => { await mongoose.disconnect(); });
 
 describe("real concurrent booking inventory", () => {
