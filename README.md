@@ -1,6 +1,6 @@
 # CoreCraft Event Ticketing
 
-A small event-ticketing MVP with a TypeScript/Express API, MongoDB, and a React frontend.
+A full-stack event-ticketing MVP built with TypeScript, Express, MongoDB/Mongoose, and React.
 
 ## Features
 - Customer and organizer JWT roles
@@ -11,38 +11,93 @@ A small event-ticketing MVP with a TypeScript/Express API, MongoDB, and a React 
 - Organizer ticket-sales and net-revenue report (10% platform fee)
 - Swagger docs at `/api/docs`
 
-## Setup
-Requires Node.js 20+, npm, and a MongoDB replica set (transactions are used).
+## Prerequisites
+- Node.js 20 or newer
+- npm
+- MongoDB running as a replica set
+
+MongoDB transactions require replica-set support. A local MongoDB Atlas cluster or Atlas-hosted
+database can be used.
+
+## Local setup
+
+1. Install dependencies:
 
 ```bash
 npm install
+```
+
+2. Create backend environment variables:
+
+```bash
 cp .env.example .env
+```
+
+Set `MONGODB_URI`, `JWT_SECRET`, and `CRON_SECRET` to real local or Atlas values.
+The remaining values in `.env.example` are suitable for local development.
+
+3. Optionally configure the frontend:
+
+```bash
+cp frontend/.env.example frontend/.env.local
+```
+
+For normal local development, `frontend/.env.local` can contain `VITE_API_URL=http://localhost:4000/api`.
+Vite falls back to `/api` when the variable is omitted.
+
+4. Start MongoDB and the application:
+
+```bash
 npm run dev
 ```
 
-The API runs at `http://localhost:4000/api`; the frontend at `http://localhost:5173`.
-Set `MONGODB_URI`, `JWT_SECRET`, and `CRON_SECRET` in `.env`. The reservation worker checks for expiry every
-30 seconds while the backend is running.
+- Frontend: `http://localhost:5173`
+- API: `http://localhost:4000/api`
+- Swagger: `http://localhost:4000/api/docs`
 
-## Vercel deployment
+The in-process reservation worker checks for expirations every 30 seconds while the backend is running.
 
-Deploy `backend/` and `frontend/` to their existing Vercel projects. Set `MONGODB_URI`,
-`JWT_SECRET`, and `CRON_SECRET` in the backend project's Production environment, and set
-`VITE_API_URL` in the frontend project to the backend URL ending in `/api`. The backend cron
-expires reservations once per minute; this schedule requires a Vercel plan that supports
-per-minute cron jobs.
+### Environment variables
 
-Seed demo data with `npm run seed`; this resets users, events, bookings, refunds, and promos, so
-use a disposable database.
+The root `.env.example` contains the backend variables:
 
-Demo password: `Password123!`
+```dotenv
+NODE_ENV=development
+PORT=4000
+MONGODB_URI=mongodb+srv://<db_username>:<db_password>@<cluster>/<database>?retryWrites=true&w=majority
+JWT_SECRET=<generate-a-long-random-secret>
+CRON_SECRET=<generate-a-random-secret>
+TEST_MONGODB_URI=mongodb://127.0.0.1:27018/<test_database_name>?replicaSet=rs0
+BOOKING_EXPIRY_MINUTES=10
+PLATFORM_FEE_PERCENTAGE=10
+CLIENT_URL=http://localhost:5173
+```
+
+The frontend example is in `frontend/.env.example`:
+
+```dotenv
+VITE_API_URL=http://localhost:4000/api
+```
+
+Never commit `.env`, `.env.local`, database credentials, or generated secrets.
+
+### Seed demo data
+
+```bash
+npm run seed
+```
+
+Seeding resets users, events, bookings, refunds, and promos. It is destructive and should only
+be used with a disposable database.
+
 - Organizer: `organizer@corecraft.test`
 - Customers: `customer1@corecraft.test`, `customer2@corecraft.test`
+- Password for all demo accounts: `Password123!`
 
 ## Tests
 
-Set `TEST_MONGODB_URI` to a dedicated disposable MongoDB replica-set database before running
-tests. Test setup clears its collections.
+Set `TEST_MONGODB_URI` to a dedicated disposable MongoDB replica-set database. Test setup clears
+its collections.
 
 ```bash
 npm test
@@ -52,6 +107,22 @@ npm run test:concurrency
 Concurrency tests send 50 HTTP booking requests per scenario. The verified results are 33
 successful three-ticket bookings (99/100 seats reserved) and exactly 20 successful one-ticket
 bookings (20/20 seats reserved); neither scenario overbooks.
+
+## Production build
+
+```bash
+npm run build --workspace backend
+npm run build --workspace frontend
+npm start --workspace backend
+```
+
+## Vercel deployment
+
+Deploy `backend/` and `frontend/` to their existing Vercel projects. Set `MONGODB_URI`,
+`JWT_SECRET`, and `CRON_SECRET` in the backend project's Production environment, and set
+`VITE_API_URL` in the frontend project to the backend URL ending in `/api`. The backend cron
+expires reservations once per minute; this schedule requires a Vercel plan that supports
+per-minute cron jobs.
 
 ## API
 - Auth: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
@@ -68,3 +139,35 @@ bookings (20/20 seats reserved); neither scenario overbooks.
 - The 10% fee is based on the discounted payment. Refunded bookings are excluded from active sales
   and net earnings; simulated refunds reverse the customer payment and organizer share.
 - Payments are simulated; no payment provider or admin portal is included.
+
+## Decisions
+
+### Assumptions
+- MongoDB is available with replica-set transactions enabled, including test databases.
+- The application is an MVP; payments are simulation-only and should not be treated as a real
+  payment integration.
+- Demo organizer and customer accounts are for development and evaluation only.
+- The reservation expiry window and platform fee are configurable but default to 10 minutes and
+  10%, respectively.
+
+### Key decisions and why
+- **MongoDB transactions:** used for inventory and booking operations so concurrent requests can
+  reserve or purchase tickets without overselling.
+- **JWT bearer authentication:** kept the API stateless and supports separate customer and
+  organizer authorization.
+- **Separate workspaces:** Express and Vite remain independently runnable while npm workspaces
+  provide one command for installing dependencies and starting both locally.
+- **Environment-based configuration:** local defaults improve developer setup, while production
+  startup validates required secrets and database settings.
+- **In-process expiry worker plus Vercel cron:** the worker provides expiry during local/backend
+  runtime, and the cron endpoint provides scheduled cleanup in deployment.
+- **No real payment provider:** simulated payment and refund flows keep the MVP focused on
+  inventory, authorization, and business rules rather than external-provider setup.
+
+### What remains
+- Add a real payment provider and persistent payment/reconciliation records.
+- Add automated end-to-end browser tests and CI/CD checks.
+- Replace demo secrets and local fallbacks for production.
+- Add monitoring, structured audit logs, and stronger operational alerting.
+- Consider an external job queue or scheduler if expiry processing needs to scale beyond one
+  backend process.
