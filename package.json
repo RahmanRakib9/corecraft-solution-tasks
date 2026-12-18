@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "concurrently -k -n SERVER,CLIENT -c blue,green \"npm run dev --workspace backend\" \"npm run dev --workspace frontend\"",
     "test": "npm run test --workspace backend",
-    "test:concurrency": "npm run test:concurrency --workspace backend",
+    "test:concurrent": "npm run test:concurrent --workspace backend",
     "seed": "npm run seed --workspace backend"
   },
   "devDependencies": {

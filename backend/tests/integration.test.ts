@@ -148,9 +148,16 @@ describe("refund, promo, expiration, and revenue workflows", () => {
     expect(bookingResponse.status).toBe(201);
     const bookingId = bookingResponse.body.data._id;
     expect(bookingResponse.body.data.totalAmount).toBe(900);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(0);
 
     const payResponse = await request(app).post(`/api/bookings/${bookingId}/pay`).set("Authorization", `Bearer ${customerToken}`);
     expect(payResponse.status).toBe(200);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(1);
+    const duplicatePayment = await request(app).post(`/api/bookings/${bookingId}/pay`)
+      .set("Authorization", `Bearer ${customerToken}`);
+    expect(duplicatePayment.status).toBe(409);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(1);
+
     const paidReport = await organizerEventReport(event._id.toString(), organizer._id.toString());
     expect(paidReport.platformFees).toBe(90);
     expect(paidReport.netEarningsAfterRefunds).toBe(810);
@@ -210,9 +217,10 @@ describe("refund, promo, expiration, and revenue workflows", () => {
     expect(rejected.status).toBe(200);
     expect(rejected.body.data.status).toBe("REJECTED");
     expect((await Booking.findById(secondBookingId))?.status).toBe("CONFIRMED");
+
   }, 60_000);
 
-  it("restores promo usage only for unpaid expiration", async () => {
+  it("does not count unpaid reservations or change promo usage when they expire", async () => {
     const password = await bcrypt.hash("Password123!", 12);
     const organizer = await User.create({ name: "Promo Organizer", email: "promo-organizer@example.com", password, role: "ORGANIZER" });
     const customer = await User.create({ name: "Promo Customer", email: "promo-customer@example.com", password, role: "CUSTOMER" });
@@ -232,11 +240,15 @@ describe("refund, promo, expiration, and revenue workflows", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({ eventId: event._id.toString(), ticketType: "REGULAR", quantity: 1, promoCode: "ONCE" });
     expect(booking.status).toBe(201);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(0);
     await Booking.updateOne({ _id: booking.body.data._id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     const expired = await expirePendingBookings();
     expect(expired).toBeGreaterThanOrEqual(1);
-    const restoredPromo = await PromoCode.findById(promo._id);
-    expect(restoredPromo?.usedCount).toBe(0);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(0);
+    const failedPayment = await request(app).post(`/api/bookings/${booking.body.data._id}/pay`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(failedPayment.status).toBe(409);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(0);
     const second = await request(app).post("/api/bookings")
       .set("Authorization", `Bearer ${token}`)
       .send({ eventId: event._id.toString(), ticketType: "REGULAR", quantity: 1, promoCode: "ONCE" });
@@ -247,5 +259,82 @@ describe("refund, promo, expiration, and revenue workflows", () => {
     const expiredBooking = myBookings.body.data.find((booking: { _id: string }) => booking._id === second.body.data._id);
     expect(expiredBooking.status).toBe("EXPIRED");
     expect((await Event.findById(event._id))?.availableCapacity).toBe(2);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(0);
+  }, 60_000);
+
+  it("counts concurrent promo payments only up to the usage limit", async () => {
+    const password = await bcrypt.hash("Password123!", 12);
+    const organizer = await User.create({ name: "Limit Organizer", email: "limit-organizer@example.com", password, role: "ORGANIZER" });
+    const customer = await User.create({ name: "Limit Customer", email: "limit-customer@example.com", password, role: "CUSTOMER" });
+    const event = await Event.create({
+      title: "Concurrent promo event", description: "Concurrent promo event description",
+      venue: "Dhaka", eventDate: new Date(Date.now() + 86400000),
+      organizerId: organizer._id, totalCapacity: 5, availableCapacity: 5, status: "PUBLISHED",
+      ticketTypes: [{ name: "REGULAR", price: 500, totalQuantity: 5, availableQuantity: 5 }]
+    });
+    const promo = await PromoCode.create({
+      code: "LIMIT2", eventId: event._id, discountType: "PERCENTAGE", discountValue: 10,
+      maxUsage: 2, usedCount: 0, expiresAt: new Date(Date.now() + 86400000)
+    });
+    const customerLogin = await request(app).post("/api/auth/login").send({ email: customer.email, password: "Password123!" });
+    const token = customerLogin.body.data.token;
+    const reservations = await Promise.all(Array.from({ length: 5 }, () =>
+      request(app).post("/api/bookings").set("Authorization", `Bearer ${token}`)
+        .send({ eventId: event._id.toString(), ticketType: "REGULAR", quantity: 1, promoCode: promo.code })
+    ));
+    expect(reservations.every(response => response.status === 201)).toBe(true);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(0);
+
+    const payments = await Promise.all(reservations.map(reservation =>
+      request(app).post(`/api/bookings/${reservation.body.data._id}/pay`).set("Authorization", `Bearer ${token}`)
+    ));
+    expect(payments.filter(response => response.status === 200)).toHaveLength(2);
+    expect(payments.filter(response => response.status === 409)).toHaveLength(3);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(2);
+    expect(await Booking.countDocuments({ eventId: event._id, status: "CONFIRMED" })).toBe(2);
+    expect(await Booking.countDocuments({ eventId: event._id, status: "PENDING" })).toBe(3);
+  }, 60_000);
+
+  it("does not restore promo usage when a cancelled event booking is refunded", async () => {
+    const password = await bcrypt.hash("Password123!", 12);
+    const organizer = await User.create({ name: "Cancellation Organizer", email: "cancel-organizer@example.com", password, role: "ORGANIZER" });
+    const customer = await User.create({ name: "Cancellation Customer", email: "cancel-customer@example.com", password, role: "CUSTOMER" });
+    const event = await Event.create({
+      title: "Cancelled promo event", description: "Cancelled promo event description",
+      venue: "Dhaka", eventDate: new Date(Date.now() + 7 * 86400000),
+      organizerId: organizer._id, totalCapacity: 1, availableCapacity: 1, status: "PUBLISHED",
+      ticketTypes: [{ name: "REGULAR", price: 500, totalQuantity: 1, availableQuantity: 1 }]
+    });
+    const promo = await PromoCode.create({
+      code: "CANCEL10", eventId: event._id, discountType: "PERCENTAGE", discountValue: 10,
+      maxUsage: 1, usedCount: 0, expiresAt: new Date(Date.now() + 86400000)
+    });
+    const organizerLogin = await request(app).post("/api/auth/login").send({ email: organizer.email, password: "Password123!" });
+    const customerLogin = await request(app).post("/api/auth/login").send({ email: customer.email, password: "Password123!" });
+    const organizerToken = organizerLogin.body.data.token;
+    const customerToken = customerLogin.body.data.token;
+    const booking = await request(app).post("/api/bookings").set("Authorization", `Bearer ${customerToken}`)
+      .send({ eventId: event._id.toString(), ticketType: "REGULAR", quantity: 1, promoCode: promo.code });
+    expect(booking.status).toBe(201);
+    const bookingId = booking.body.data._id;
+    expect((await request(app).post(`/api/bookings/${bookingId}/pay`).set("Authorization", `Bearer ${customerToken}`)).status).toBe(200);
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(1);
+
+    const refund = await request(app).post(`/api/bookings/${bookingId}/refunds`)
+      .set("Authorization", `Bearer ${customerToken}`).send({ reason: "Event cancellation refund" });
+    expect(refund.status).toBe(201);
+    const approved = await request(app).patch(`/api/refunds/${refund.body.data._id}/process`)
+      .set("Authorization", `Bearer ${organizerToken}`).send({ action: "APPROVE" });
+    expect(approved.status).toBe(200);
+
+    const cancelled = await request(app).patch(`/api/events/${event._id}`)
+      .set("Authorization", `Bearer ${organizerToken}`).send({ status: "CANCELLED" });
+    expect(cancelled.status).toBe(200);
+    const processed = await request(app).patch(`/api/refunds/${refund.body.data._id}/process`)
+      .set("Authorization", `Bearer ${organizerToken}`).send({ action: "PROCESS" });
+    expect(processed.status).toBe(200);
+    expect((await Event.findById(event._id))?.status).toBe("CANCELLED");
+    expect((await Booking.findById(bookingId))?.status).toBe("REFUNDED");
+    expect((await PromoCode.findById(promo._id))?.usedCount).toBe(1);
   }, 60_000);
 });

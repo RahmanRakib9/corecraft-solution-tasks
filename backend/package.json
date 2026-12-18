@@ -6,6 +6,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "test": "vitest run --fileParallelism=false --maxWorkers=1",
+    "test:concurrent": "vitest run tests/concurrent-api.test.ts --fileParallelism=false --maxWorkers=1",
     "test:concurrency": "vitest run tests/concurrency.test.ts",
     "seed": "tsx src/scripts/seed.ts"
   },
@@ -27,6 +28,7 @@
     "@types/node": "^24.3.0",
     "@types/supertest": "^6.0.3",
     "@types/swagger-ui-express": "^4.1.8",
+    "axios": "^1.22.0",
     "supertest": "^7.1.4",
     "tsx": "^4.20.5",
     "typescript": "^5.9.2",

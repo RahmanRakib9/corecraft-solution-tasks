@@ -32,12 +32,6 @@ export async function createBooking(customerId: string, input: z.infer<typeof bo
         if (!promo.isActive) throw new AppError(400, "Promo code is inactive", "INVALID_PROMO");
         if (promo.expiresAt <= new Date()) throw new AppError(400, "Promo code has expired", "INVALID_PROMO");
         if (promo.usedCount >= promo.maxUsage) throw new AppError(400, "Promo code usage limit reached", "PROMO_USAGE_LIMIT");
-        const reservedPromo = await PromoCode.updateOne(
-          { _id: promo._id, isActive: true, expiresAt: { $gt: new Date() }, usedCount: { $lt: promo.maxUsage } },
-          { $inc: { usedCount: 1 } },
-          { session }
-        );
-        if (reservedPromo.modifiedCount !== 1) throw new AppError(409, "Promo code is no longer available", "PROMO_CONFLICT");
         promoId = promo._id;
         const subtotalPreview = ticket.price * input.quantity;
         discountAmount = promo.discountType === "PERCENTAGE"
@@ -106,7 +100,6 @@ async function expireBooking(bookingId: string) {
         { $inc: { "ticketTypes.$.availableQuantity": booking.quantity } },
         { session }
       );
-      if (booking.promoCodeId) await PromoCode.updateOne({ _id: booking.promoCodeId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session });
     });
   } finally {
     await session.endSession();
@@ -141,6 +134,16 @@ export async function payBooking(id: string, customerId: string) {
         { session }
       );
       if (updated.modifiedCount !== 1) throw new AppError(409, "Booking was changed concurrently", "CONFLICT");
+      if (booking.promoCodeId) {
+        const promo = await PromoCode.findById(booking.promoCodeId).session(session);
+        if (!promo) throw new AppError(409, "Promo code is no longer available", "PROMO_CONFLICT");
+        const promoUpdate = await PromoCode.updateOne(
+          { _id: promo._id, usedCount: { $lt: promo.maxUsage } },
+          { $inc: { usedCount: 1 } },
+          { session }
+        );
+        if (promoUpdate.modifiedCount !== 1) throw new AppError(409, "Promo code usage limit reached", "PROMO_USAGE_LIMIT");
+      }
       paid = await Booking.findById(id).session(session);
     });
     return paid;

@@ -1,87 +1,68 @@
 # CoreCraft Event Ticketing
 
-A full-stack event-ticketing MVP built with TypeScript, Express, MongoDB/Mongoose, and React.
+A ticket-booking application for customers and event organizers. The backend uses Express,
+MongoDB, and TypeScript. The frontend uses React and Vite.
 
-## Features
-- Customer and organizer JWT roles
-- Public browsing of published events
-- Organizer event creation/editing with VIP and Regular inventory, promo-code management, refunds, and revenue reports
-- Atomic reservations with 10-minute unpaid expiration
-- VIP/Regular tickets and usage-limited promo codes
-- Customer booking, simulated payment, booking history, and refund requests
-- Simulated payment and organizer-approved refunds
-- Organizer ticket-sales and net-revenue report (10% platform fee)
-- Swagger docs at `/api/docs`
+## Setup
 
-## Prerequisites
+### Requirements
+
 - Node.js 20 or newer
 - npm
-- MongoDB running as a replica set
+- MongoDB running as a replica set (transactions are required)
 
-MongoDB transactions require replica-set support. Use a local MongoDB replica set or a MongoDB
-Atlas cluster.
+### Run locally
 
-## Local setup
+1. Install dependencies from the repository root:
 
-1. Install dependencies:
+   ```bash
+   npm install
+   ```
 
-```bash
-npm install
-```
+2. Create the backend environment file:
 
-2. Create backend environment variables:
+   ```bash
+   cp .env.example .env
+   ```
 
-```bash
-cp .env.example .env
-```
-
-Set `MONGODB_URI`, `JWT_SECRET`, and `CRON_SECRET` to real local or Atlas values.
-The remaining values in `.env.example` are suitable for local development.
+   Set `MONGODB_URI`, `JWT_SECRET`, and `CRON_SECRET`. Use a MongoDB replica-set URI.
+   For tests, set `TEST_MONGODB_URI` to a separate, disposable replica-set database.
 
 3. Optionally configure the frontend:
 
-```bash
-cp frontend/.env.example frontend/.env.local
-```
+   ```bash
+   cp frontend/.env.example frontend/.env.local
+   ```
 
-For normal local development, `frontend/.env.local` can contain `VITE_API_URL=http://localhost:4000/api`.
-Vite falls back to `/api` when the variable is omitted.
+   Set `VITE_API_URL=http://localhost:4000/api`, or leave the variable unset to use Vite's
+   `/api` proxy.
 
-4. Start MongoDB and the application:
+4. Start the frontend and backend:
 
-```bash
-npm run dev
-```
+   ```bash
+   npm run dev
+   ```
 
-- Frontend: `http://localhost:5173`
-- API: `http://localhost:4000/api`
-- Swagger: `http://localhost:4000/api/docs`
+   - Frontend: <http://localhost:5173>
+   - API: <http://localhost:4000/api>
+   - API documentation: <http://localhost:4000/api/docs>
 
-The in-process reservation worker checks for expirations once per minute while the backend is running.
+The backend reads its environment variables from `.env`. Available settings are:
 
-### Environment variables
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `NODE_ENV` | Runtime environment | `development` |
+| `PORT` | Backend port | `4000` |
+| `MONGODB_URI` | MongoDB connection string | Local `corecraft` database in development |
+| `JWT_SECRET` | Signs authentication tokens | Development-only secret |
+| `CRON_SECRET` | Protects reservation-expiration endpoint | None |
+| `TEST_MONGODB_URI` | Disposable database for tests | None |
+| `CONCURRENT_API_URL` | API URL for live concurrency test | Derived from `PORT` |
+| `BOOKING_EXPIRY_MINUTES` | Time allowed to pay for a reservation | `10` |
+| `PLATFORM_FEE_PERCENTAGE` | Organizer report platform fee | `10` |
+| `CLIENT_URL` | Allowed frontend origin | `http://localhost:5173` |
 
-The root `.env.example` contains the backend variables:
-
-```dotenv
-NODE_ENV=development
-PORT=4000
-MONGODB_URI=mongodb+srv://<db_username>:<db_password>@<cluster>/<database>?retryWrites=true&w=majority
-JWT_SECRET=<generate-a-long-random-secret>
-CRON_SECRET=<generate-a-random-secret>
-TEST_MONGODB_URI=mongodb://127.0.0.1:27018/<test_database_name>?replicaSet=rs0
-BOOKING_EXPIRY_MINUTES=10
-PLATFORM_FEE_PERCENTAGE=10
-CLIENT_URL=http://localhost:5173
-```
-
-The frontend example is in `frontend/.env.example`:
-
-```dotenv
-VITE_API_URL=http://localhost:4000/api
-```
-
-Never commit `.env`, `.env.local`, database credentials, or generated secrets.
+Never commit `.env`, `.env.local`, database credentials, or real secrets.
 
 ### Seed demo data
 
@@ -89,92 +70,131 @@ Never commit `.env`, `.env.local`, database credentials, or generated secrets.
 npm run seed
 ```
 
-Seeding resets users, events, bookings, refunds, and promos. It is destructive and should only
-be used with a disposable database.
+Seeding clears and recreates demo users, events, bookings, refunds, and promo codes. Only use
+it with a disposable database.
 
 - Organizer: `organizer@corecraft.test`
 - Customers: `customer1@corecraft.test`, `customer2@corecraft.test`
 - Password for all demo accounts: `Password123!`
 
-## Tests
-
-Set `TEST_MONGODB_URI` to a dedicated disposable MongoDB replica-set database. Test setup clears
-its collections.
+### Tests and builds
 
 ```bash
 npm test
-npm run test:concurrency
-```
-
-Concurrency tests send 50 HTTP booking requests per scenario. The verified results are 33
-successful three-ticket bookings (99/100 seats reserved) and exactly 20 successful one-ticket
-bookings (20/20 seats reserved); neither scenario overbooks.
-
-## Production build
-
-```bash
 npm run build --workspace backend
 npm run build --workspace frontend
-npm start --workspace backend
 ```
 
-## Vercel deployment
+Tests clear data in `TEST_MONGODB_URI`; point it at a disposable replica-set database. Never
+point tests or seed commands at production data. The live concurrency test is run separately
+with `npm run test:concurrent` and also requires a dedicated test database and a running backend.
 
-Deploy `backend/` and `frontend/` to their existing Vercel projects. Set `MONGODB_URI`,
-`JWT_SECRET`, and `CRON_SECRET` in the backend project's Production environment, and set
-`VITE_API_URL` in the frontend project to the backend URL ending in `/api`. The backend cron
-expires reservations once per minute; this schedule requires a Vercel plan that supports
-per-minute cron jobs.
+## Promo code policy
 
-## API
-- Auth: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
-- Events: `GET /events`, `GET /events/:id`, `POST /events`, `PATCH /events/:id`
-- Bookings: `POST /bookings`, `GET /bookings/my`, `GET /bookings/:id`, `POST /bookings/:id/pay`
-- Promos: `POST/GET /events/:eventId/promos`, `PATCH /promos/:id`
-- Refunds: `POST /bookings/:id/refunds`, `GET /refunds/my`, `GET /organizer/refunds`, `PATCH /refunds/:id/process`
-- Organizer: `GET /organizer/events`, `GET /organizer/reports/:eventId`
+- Organizers create and update promo codes for their own events.
+- A promo code belongs to one event and is matched without regard to letter case.
+- Each booking can use one promo code. Discounts can be a percentage or a fixed amount.
+- The code must be active, unexpired, and below its maximum usage when the customer books.
+- The discount cannot reduce the ticket subtotal below zero.
+- A reservation does not consume a use. Usage is counted when payment succeeds, and the limit
+  is checked again during payment.
+- Unpaid, expired, or failed reservations do not consume promo usage.
+- Promo usage is not restored when a booking is refunded.
+
+## API endpoints
+
+All API endpoints use the `/api` prefix; `GET /` is a root-level health check.
+`JWT required` means send `Authorization: Bearer <token>`. Role and ownership checks are
+enforced by the API.
+
+| Method | Endpoint | Access |
+| --- | --- | --- |
+| `GET` | `/` | Public health check |
+| `GET` | `/api/health` | Public health check |
+| `GET` | `/api/docs` | Public Swagger documentation |
+| `GET` | `/api/cron/expire-reservations` | `CRON_SECRET` bearer token |
+| `POST` | `/api/auth/register` | Public |
+| `POST` | `/api/auth/login` | Public |
+| `GET` | `/api/auth/me` | JWT required |
+| `GET` | `/api/events` | Public |
+| `GET` | `/api/events/:id` | Public |
+| `POST` | `/api/events` | Organizer |
+| `PATCH` | `/api/events/:id` | Organizer; event owner |
+| `GET` | `/api/organizer/events` | Organizer |
+| `POST` | `/api/bookings` | Customer |
+| `GET` | `/api/bookings/my` | Customer |
+| `GET` | `/api/bookings/:id` | Customer; booking owner |
+| `POST` | `/api/bookings/:id/pay` | Customer; booking owner |
+| `POST` | `/api/events/:eventId/promos` | Organizer; event owner |
+| `GET` | `/api/events/:eventId/promos` | Organizer; event owner |
+| `PATCH` | `/api/promos/:id` | Organizer; event owner |
+| `POST` | `/api/bookings/:id/refunds` | Customer; booking owner |
+| `GET` | `/api/refunds/my` | Customer |
+| `GET` | `/api/organizer/refunds` | Organizer |
+| `PATCH` | `/api/refunds/:id/process` | Organizer; event owner |
+| `GET` | `/api/organizer/reports/:eventId` | Organizer; event owner |
+
+Admin routes are not supported. Requests under `/api/admin` are rejected.
 
 ## Business rules
-- Reservations expire after 10 minutes; expiry releases ticket inventory and promo usage.
-- Refunds must be requested at least 24 hours before the event. Organizers approve/reject requests;
-  processing an approved refund returns inventory. Refunded promo usage is not restored.
-- The 10% fee is based on the discounted payment. Refunded bookings are excluded from active sales
-  and net earnings; simulated refunds reverse the customer payment and organizer share.
-- Payments are simulated; no payment provider or admin portal is included.
-- Admin accounts and admin routes are intentionally unsupported. Registration accepts only
-  customer and organizer roles; the frontend explains that admin access is unavailable, and
-  backend authorization rejects unsupported roles.
+
+- A pending reservation holds tickets for 10 minutes by default. Expiration releases the tickets.
+- Payments and refunds are simulated; no payment provider is connected.
+- Refund requests must be made at least 24 hours before the event. Organizers approve or reject
+  refund requests. Processing an approved refund returns ticket inventory.
+- The organizer report applies a 10% platform fee to discounted sales. Refunded bookings are
+  excluded from active sales and net earnings.
+- Promo usage is not restored after a refund.
+- Booking, inventory, payment, and promo-usage updates use database transactions and conditional
+  updates to prevent conflicting changes.
 
 ## Decisions
 
 ### Assumptions
-- MongoDB is available with replica-set transactions enabled, including test databases.
-- The application is an MVP; payments are simulation-only and should not be treated as a real
-  payment integration.
-- Demo organizer and customer accounts are for development and evaluation only.
-- The reservation expiry window and platform fee are configurable but default to 10 minutes and
-  10%, respectively.
+
+- MongoDB is available with replica-set support for transactions.
+- This is an MVP, so payment and refund actions are simulations rather than real financial
+  transactions.
+- The application supports customer and organizer roles. Admin tools are outside the current
+  scope.
+- A successful simulated payment represents a completed purchase for promo-usage tracking.
+- A customer-requested refund does not automatically restore consumed promo usage.
 
 ### Key decisions and why
-- **MongoDB transactions:** used for inventory and booking operations so concurrent requests can
-  reserve or purchase tickets without overselling.
-- **JWT bearer authentication:** kept the API stateless and supports separate customer and
-  organizer authorization.
-- **Separate workspaces:** Express and Vite remain independently runnable while npm workspaces
-  provide one command for installing dependencies and starting both locally.
-- **Environment-based configuration:** local defaults improve developer setup, while production
-  startup validates required secrets and database settings.
-- **In-process expiry worker plus Vercel cron:** the worker provides expiry during local/backend
-  runtime, and the cron endpoint provides scheduled cleanup in deployment.
-- **No real payment provider:** simulated payment and refund flows keep the MVP focused on
-  inventory, authorization, and business rules rather than external-provider setup.
-- **No admin role:** administrative access is outside this MVP; role checks are limited to
-  customers and organizers, and admin registration is rejected.
 
-### What remains
-- Add a real payment provider and persistent payment/reconciliation records.
-- Add automated end-to-end browser tests and CI/CD checks.
-- Replace demo secrets and local fallbacks for production.
-- Add monitoring, structured audit logs, and stronger operational alerting.
-- Consider an external job queue or scheduler if expiry processing needs to scale beyond one
-  backend process.
+- **MongoDB transactions and conditional updates:** keep booking, inventory, payment, and promo
+  updates consistent when concurrent requests compete for tickets or promo uses.
+- **JWT and role-based authorization:** keep authentication stateless while restricting actions
+  by role and resource ownership.
+- **Zod request validation:** reject invalid request data before it reaches business logic.
+- **Short-lived reservations:** give customers time to complete checkout, then release unpaid
+  tickets automatically.
+- **Cron-based expiration:** keep the MVP simple with an in-process schedule and a protected
+  endpoint for deployment cron jobs.
+- **Per-event promo codes:** let organizers manage discounts for their own events and count
+  successful redemptions.
+- **Guarded state transitions:** prevent repeated payment, expiration, or refund processing from
+  applying the same inventory or booking change twice.
+- **Centralized error handling:** return consistent validation and application errors without
+  exposing unexpected internal errors to API clients.
+
+### What I would improve with more time
+
+- **Reliable background jobs:** move reservation expiration to BullMQ and Redis for persistent
+  delayed jobs, automatic retries, and job monitoring. Keep expiration safe to retry.
+- **Real payments:** integrate a payment provider and tokenized payment methods. Add safe
+  payment retries, idempotency keys, verified webhooks, and reconciliation for delayed or
+  duplicate payment notifications.
+- **Booking and refund coverage:** expand automated tests for concurrent bookings, the last
+  available promo use, payment racing with reservation expiry, and refund processing.
+- **Production readiness:** add rate limiting, structured logs, error tracking, operational
+  metrics, security auditing, and CI/CD checks.
+- **Customer experience:** add booking and refund notifications, richer organizer reporting,
+  and complete promo-code management in the UI.
+
+## Known limitations
+
+- Payment and refund processing are simulated.
+- Admin functionality and customer notifications are not implemented.
+- Reservation expiration uses a periodic in-process job; it is not a distributed queue.
+- Production payment reconciliation, monitoring, and deployment operations need further work.

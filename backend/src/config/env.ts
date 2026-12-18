@@ -3,9 +3,13 @@ import path from "path";
 
 const cwd = process.cwd();
 const backendEnvPath = path.resolve(cwd, ".env");
+const backendEnvLocalPath = path.resolve(cwd, ".env.local");
 const rootEnvPath = path.resolve(cwd, "..", ".env");
+const rootEnvLocalPath = path.resolve(cwd, "..", ".env.local");
+dotenv.config({ path: backendEnvLocalPath });
 dotenv.config({ path: backendEnvPath });
-if (!process.env.MONGODB_URI) dotenv.config({ path: rootEnvPath });
+dotenv.config({ path: rootEnvLocalPath });
+dotenv.config({ path: rootEnvPath });
 
 const isProduction = process.env.NODE_ENV === "production";
 const missingProductionSettings = isProduction
