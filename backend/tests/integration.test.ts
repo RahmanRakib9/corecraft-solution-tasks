@@ -26,6 +26,24 @@ describe("authentication and events", () => {
     expect(registered.body.data.token).toBeTypeOf("string");
     const login = await request(app).post("/api/auth/login").send({ email: "test@example.com", password: "Password123!" });
     expect(login.status).toBe(200);
+    expect(login.body.data.user.role).toBe("CUSTOMER");
+  });
+
+  it("does not allow admin registration or customer access to organizer routes", async () => {
+    const adminRegistration = await request(app).post("/api/auth/register").send({
+      name: "Admin Attempt", email: "admin-attempt@example.com", password: "Password123!", role: "ADMIN"
+    });
+    expect(adminRegistration.status).toBe(400);
+
+    const customer = await request(app).post("/api/auth/register").send({
+      name: "Restricted Customer", email: "restricted@example.com", password: "Password123!"
+    });
+    const response = await request(app).get("/api/organizer/events")
+      .set("Authorization", `Bearer ${customer.body.data.token}`);
+    expect(response.status).toBe(403);
+    const adminArea = await request(app).get("/api/admin")
+      .set("Authorization", `Bearer ${customer.body.data.token}`);
+    expect(adminArea.status).toBe(403);
   });
 
   it("requires organizer role to create an event", async () => {
@@ -38,6 +56,63 @@ describe("authentication and events", () => {
       ticketTypes: [{ name: "REGULAR", price: 100, totalQuantity: 10 }]
     });
     expect(response.status).toBe(403);
+  });
+
+  it("allows organizers to edit ticket inventory without breaking capacity totals", async () => {
+    const password = await bcrypt.hash("Password123!", 12);
+    const organizer = await User.create({
+      name: "Event Organizer", email: "event-organizer@example.com", password, role: "ORGANIZER"
+    });
+    const login = await request(app).post("/api/auth/login")
+      .send({ email: organizer.email, password: "Password123!" });
+    const token = login.body.data.token as string;
+    const created = await request(app).post("/api/events").set("Authorization", `Bearer ${token}`).send({
+      title: "Editable Event", description: "An event that can be edited by its organizer.",
+      venue: "Dhaka", eventDate: new Date(Date.now() + 86400000).toISOString(),
+      totalCapacity: 10,
+      ticketTypes: [
+        { name: "REGULAR", price: 800, totalQuantity: 8 },
+        { name: "VIP", price: 2500, totalQuantity: 2 }
+      ],
+      status: "PUBLISHED"
+    });
+    expect(created.status).toBe(201);
+    const customer = await request(app).post("/api/auth/register").send({
+      name: "Inventory Customer", email: "inventory-customer@example.com", password: "Password123!"
+    });
+    const reserved = await request(app).post("/api/bookings")
+      .set("Authorization", `Bearer ${customer.body.data.token}`)
+      .send({ eventId: created.body.data._id, ticketType: "REGULAR", quantity: 1 });
+    expect(reserved.status).toBe(201);
+
+    const updated = await request(app).patch(`/api/events/${created.body.data._id}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        title: "Updated Editable Event",
+        totalCapacity: 12,
+        ticketTypes: [
+          { name: "REGULAR", price: 900, totalQuantity: 9 },
+          { name: "VIP", price: 3000, totalQuantity: 3 }
+        ]
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.title).toBe("Updated Editable Event");
+    expect(updated.body.data.availableCapacity).toBe(11);
+    expect(updated.body.data.ticketTypes.reduce((sum: number, ticket: { availableQuantity: number }) => sum + ticket.availableQuantity, 0)).toBe(11);
+
+    const invalidCapacity = await request(app).patch(`/api/events/${created.body.data._id}`)
+      .set("Authorization", `Bearer ${token}`).send({ totalCapacity: 13 });
+    expect(invalidCapacity.status).toBe(400);
+
+    const removedSoldTicketType = await request(app).patch(`/api/events/${created.body.data._id}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ totalCapacity: 12, ticketTypes: [{ name: "VIP", price: 3000, totalQuantity: 12 }] });
+    expect(removedSoldTicketType.status).toBe(400);
+
+    await request(app).patch(`/api/events/${created.body.data._id}`)
+      .set("Authorization", `Bearer ${token}`).send({ status: "DRAFT" });
+    const hiddenDraft = await request(app).get(`/api/events/${created.body.data._id}`);
+    expect(hiddenDraft.status).toBe(404);
   });
 });
 
@@ -61,6 +136,12 @@ describe("refund, promo, expiration, and revenue workflows", () => {
       code: "SAVE100", eventId: event._id, discountType: "FIXED", discountValue: 100,
       maxUsage: 10, usedCount: 0, expiresAt: new Date(Date.now() + 86400000)
     });
+    const invalidPromo = await request(app).post("/api/bookings")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ eventId: event._id.toString(), ticketType: "REGULAR", quantity: 1, promoCode: "NOT-A-CODE" });
+    expect(invalidPromo.status).toBe(404);
+    expect((await Event.findById(event._id))?.availableCapacity).toBe(10);
+
     const bookingResponse = await request(app).post("/api/bookings")
       .set("Authorization", `Bearer ${customerToken}`)
       .send({ eventId: event._id.toString(), ticketType: "REGULAR", quantity: 1, promoCode: promo.code });
@@ -115,6 +196,20 @@ describe("refund, promo, expiration, and revenue workflows", () => {
     expect(report.platformFees).toBe(0);
     expect(report.totalRefunds).toBe(900);
     expect(report.netEarningsAfterRefunds).toBe(0);
+    expect(report.platformFeePercentage).toBe(10);
+
+    const secondBooking = await request(app).post("/api/bookings")
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ eventId: event._id.toString(), ticketType: "REGULAR", quantity: 1 });
+    const secondBookingId = secondBooking.body.data._id;
+    await request(app).post(`/api/bookings/${secondBookingId}/pay`).set("Authorization", `Bearer ${customerToken}`);
+    const secondRefund = await request(app).post(`/api/bookings/${secondBookingId}/refunds`)
+      .set("Authorization", `Bearer ${customerToken}`).send({ reason: "Plans have changed" });
+    const rejected = await request(app).patch(`/api/refunds/${secondRefund.body.data._id}/process`)
+      .set("Authorization", `Bearer ${organizerToken}`).send({ action: "REJECT" });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.data.status).toBe("REJECTED");
+    expect((await Booking.findById(secondBookingId))?.status).toBe("CONFIRMED");
   }, 60_000);
 
   it("restores promo usage only for unpaid expiration", async () => {
@@ -146,5 +241,11 @@ describe("refund, promo, expiration, and revenue workflows", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({ eventId: event._id.toString(), ticketType: "REGULAR", quantity: 1, promoCode: "ONCE" });
     expect(second.status).toBe(201);
+
+    await Booking.updateOne({ _id: second.body.data._id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    const myBookings = await request(app).get("/api/bookings/my").set("Authorization", `Bearer ${token}`);
+    const expiredBooking = myBookings.body.data.find((booking: { _id: string }) => booking._id === second.body.data._id);
+    expect(expiredBooking.status).toBe("EXPIRED");
+    expect((await Event.findById(event._id))?.availableCapacity).toBe(2);
   }, 60_000);
 });

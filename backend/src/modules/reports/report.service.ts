@@ -24,6 +24,7 @@ async function calculate(eventId: string) {
     grossTicketSubtotal,
     totalDiscounts,
     totalCollectedPayments: collected,
+    platformFeePercentage: env.feePercentage,
     platformFees,
     totalRefunds,
     netEarningsAfterRefunds: organizerNet,

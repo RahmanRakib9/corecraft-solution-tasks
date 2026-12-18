@@ -39,23 +39,33 @@ export async function updateEvent(id: string, input: z.infer<typeof eventUpdateS
   const event = await Event.findById(id);
   if (!event) throw new AppError(404, "Event not found", "NOT_FOUND");
   if (event.organizerId.toString() !== userId) throw new AppError(403, "You cannot manage this event", "FORBIDDEN");
+  const totalCapacity = input.totalCapacity ?? event.totalCapacity;
   if (input.ticketTypes) {
-    const totalCapacity = input.totalCapacity ?? event.totalCapacity;
     validateInventory({ totalCapacity, ticketTypes: input.ticketTypes });
-  }
-  if (input.ticketTypes) {
-    const ticketMap = new Map(input.ticketTypes.map(ticket => [ticket.name, ticket]));
-    Object.assign(event, input, {
-      ticketTypes: input.ticketTypes.map(ticket => {
-        const existing = event.ticketTypes.find(item => item.name === ticket.name);
-        const sold = existing ? existing.totalQuantity - existing.availableQuantity : 0;
-        if (ticket.totalQuantity < sold) throw new AppError(400, "Cannot reduce below already sold quantity", "INVALID_INVENTORY");
-        return { ...ticket, availableQuantity: ticket.totalQuantity - sold };
-      }),
-      availableCapacity: event.availableCapacity
+    const updatedTicketNames = new Set(input.ticketTypes.map(ticket => ticket.name));
+    for (const ticket of event.ticketTypes) {
+      const sold = ticket.totalQuantity - ticket.availableQuantity;
+      if (sold > 0 && !updatedTicketNames.has(ticket.name)) {
+        throw new AppError(400, "Cannot remove a ticket category with sold tickets", "INVALID_INVENTORY");
+      }
+    }
+    const updatedTicketTypes = input.ticketTypes.map(ticket => {
+      const existing = event.ticketTypes.find(item => item.name === ticket.name);
+      const sold = existing ? existing.totalQuantity - existing.availableQuantity : 0;
+      if (ticket.totalQuantity < sold) throw new AppError(400, "Cannot reduce below already sold quantity", "INVALID_INVENTORY");
+      return { ...ticket, availableQuantity: ticket.totalQuantity - sold };
     });
-  } else Object.assign(event, input);
-  if (input.totalCapacity) event.availableCapacity = event.ticketTypes.reduce((sum, ticket) => sum + ticket.availableQuantity, 0);
+    event.set("ticketTypes", updatedTicketTypes);
+    event.totalCapacity = totalCapacity;
+    event.availableCapacity = event.ticketTypes.reduce((sum, ticket) => sum + ticket.availableQuantity, 0);
+  } else if (input.totalCapacity !== undefined && input.totalCapacity !== event.totalCapacity) {
+    throw new AppError(400, "Update ticket quantities together with event capacity", "INVALID_INVENTORY");
+  }
+  if (input.title !== undefined) event.title = input.title;
+  if (input.description !== undefined) event.description = input.description;
+  if (input.venue !== undefined) event.venue = input.venue;
+  if (input.eventDate !== undefined) event.eventDate = input.eventDate;
+  if (input.status !== undefined) event.status = input.status;
   await event.save();
   return event;
 }

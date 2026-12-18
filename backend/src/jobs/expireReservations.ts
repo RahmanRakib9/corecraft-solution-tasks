@@ -1,7 +1,12 @@
+import cron from "node-cron";
 import { expirePendingBookings } from "../modules/bookings/booking.service";
 
-export function startReservationExpirationJob(): NodeJS.Timeout {
-  return setInterval(() => {
-    expirePendingBookings().catch(error => console.error("Reservation expiration failed", error));
-  }, 30 * 1000);
+export function startReservationExpirationJob() {
+  return cron.schedule("* * * * *", async () => {
+    try {
+      await expirePendingBookings();
+    } catch (error) {
+      console.error("Reservation expiration failed", error);
+    }
+  });
 }

@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { api } from "../services/api";
 
-type User = { id: string; name: string; email: string; role: "CUSTOMER" | "ORGANIZER" };
-type AuthContextType = { user: User | null; loading: boolean; login: (email: string, password: string) => Promise<void>; register: (name: string, email: string, password: string, role: "CUSTOMER" | "ORGANIZER") => Promise<void>; logout: () => void };
+export type User = { id: string; name: string; email: string; role: "CUSTOMER" | "ORGANIZER" };
+type AuthContextType = { user: User | null; loading: boolean; login: (email: string, password: string) => Promise<User>; register: (name: string, email: string, password: string, role: "CUSTOMER" | "ORGANIZER") => Promise<User>; logout: () => void };
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -15,11 +15,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const login = async (email: string, password: string) => {
     const r = await api.post("/auth/login", { email, password });
-    localStorage.setItem("corecraft_token", r.data.data.token); setUser(r.data.data.user);
+    const authenticatedUser = r.data.data.user as User;
+    localStorage.setItem("corecraft_token", r.data.data.token);
+    setUser(authenticatedUser);
+    return authenticatedUser;
   };
   const register = async (name: string, email: string, password: string, role: "CUSTOMER" | "ORGANIZER") => {
     const r = await api.post("/auth/register", { name, email, password, role });
-    localStorage.setItem("corecraft_token", r.data.data.token); setUser(r.data.data.user);
+    const authenticatedUser = r.data.data.user as User;
+    localStorage.setItem("corecraft_token", r.data.data.token);
+    setUser(authenticatedUser);
+    return authenticatedUser;
   };
   const logout = () => { localStorage.removeItem("corecraft_token"); setUser(null); };
   return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>;

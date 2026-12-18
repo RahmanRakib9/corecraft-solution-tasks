@@ -15,7 +15,11 @@ export async function listEventsController(_req: AuthRequest, res: Response) {
   ok(res, await listEvents());
 }
 export async function getEventController(req: AuthRequest, res: Response) {
-  const event = await Event.findById(String(req.params.id));
+  const event = await Event.findOne({
+    _id: String(req.params.id),
+    status: "PUBLISHED",
+    eventDate: { $gt: new Date() }
+  });
   if (!event) throw new AppError(404, "Event not found", "NOT_FOUND");
   ok(res, event);
 }

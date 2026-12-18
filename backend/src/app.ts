@@ -49,6 +49,9 @@ app.use("/api/bookings", bookingRoutes);
 app.use("/api", promoRoutes);
 app.use("/api", refundRoutes);
 app.use("/api", reportRoutes);
+app.use("/api/admin", authenticate, (_req, _res, next) => {
+  next(new AppError(403, "Admin access is not available", "FORBIDDEN"));
+});
 app.get("/api/organizer/events", authenticate, authorize("ORGANIZER"), async (req: AuthRequest, res) => {
   ok(res, await Event.find({ organizerId: req.user!.id }).sort({ createdAt: -1 }));
 });

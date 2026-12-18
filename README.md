@@ -4,9 +4,11 @@ A full-stack event-ticketing MVP built with TypeScript, Express, MongoDB/Mongoos
 
 ## Features
 - Customer and organizer JWT roles
-- Public event browsing; organizer event and promo management
+- Public browsing of published events
+- Organizer event creation/editing with VIP and Regular inventory, promo-code management, refunds, and revenue reports
 - Atomic reservations with 10-minute unpaid expiration
 - VIP/Regular tickets and usage-limited promo codes
+- Customer booking, simulated payment, booking history, and refund requests
 - Simulated payment and organizer-approved refunds
 - Organizer ticket-sales and net-revenue report (10% platform fee)
 - Swagger docs at `/api/docs`
@@ -16,8 +18,8 @@ A full-stack event-ticketing MVP built with TypeScript, Express, MongoDB/Mongoos
 - npm
 - MongoDB running as a replica set
 
-MongoDB transactions require replica-set support. A local MongoDB Atlas cluster or Atlas-hosted
-database can be used.
+MongoDB transactions require replica-set support. Use a local MongoDB replica set or a MongoDB
+Atlas cluster.
 
 ## Local setup
 
@@ -55,7 +57,7 @@ npm run dev
 - API: `http://localhost:4000/api`
 - Swagger: `http://localhost:4000/api/docs`
 
-The in-process reservation worker checks for expirations every 30 seconds while the backend is running.
+The in-process reservation worker checks for expirations once per minute while the backend is running.
 
 ### Environment variables
 
@@ -139,6 +141,9 @@ per-minute cron jobs.
 - The 10% fee is based on the discounted payment. Refunded bookings are excluded from active sales
   and net earnings; simulated refunds reverse the customer payment and organizer share.
 - Payments are simulated; no payment provider or admin portal is included.
+- Admin accounts and admin routes are intentionally unsupported. Registration accepts only
+  customer and organizer roles; the frontend explains that admin access is unavailable, and
+  backend authorization rejects unsupported roles.
 
 ## Decisions
 
@@ -163,6 +168,8 @@ per-minute cron jobs.
   runtime, and the cron endpoint provides scheduled cleanup in deployment.
 - **No real payment provider:** simulated payment and refund flows keep the MVP focused on
   inventory, authorization, and business rules rather than external-provider setup.
+- **No admin role:** administrative access is outside this MVP; role checks are limited to
+  customers and organizers, and admin registration is rejected.
 
 ### What remains
 - Add a real payment provider and persistent payment/reconciliation records.

@@ -154,3 +154,12 @@ export async function expirePendingBookings() {
   for (const booking of bookings) await expireBooking(booking._id.toString());
   return bookings.length;
 }
+
+export async function expireCustomerPendingBookings(customerId: string) {
+  const bookings = await Booking.find({
+    customerId,
+    status: "PENDING",
+    expiresAt: { $lte: new Date() }
+  }).select("_id");
+  for (const booking of bookings) await expireBooking(booking._id.toString());
+}
